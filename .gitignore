@@ -1,0 +1,7 @@
+prebuilt/
+*.img
+*.zImage
+out/
+.DS_Store
+*~
+*.swp
