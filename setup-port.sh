@@ -15,10 +15,22 @@ cd "$TREE"
 
 # Board directory. The base tree's mach-mt6582/Makefile pulls it in via
 # ARCH_MTK_PROJECT, which mito_t10_defconfig sets to mito_t10.
+#
+# Start from a clean slate: cp -a does not delete, so files left behind by an
+# earlier run would survive and be compiled. Removing the directory means the
+# result depends only on this overlay.
+if [ -d arch/arm/mach-mt6582/mito_t10 ]; then
+    echo "removing stale arch/arm/mach-mt6582/mito_t10"
+    rm -rf arch/arm/mach-mt6582/mito_t10
+fi
 mkdir -p arch/arm/mach-mt6582/mito_t10
 cp -a "$PORT"/project/. arch/arm/mach-mt6582/mito_t10/
 
 # MT8193 LVDS bridge driver.
+if [ -d drivers/misc/mediatek/multibridge ]; then
+    echo "removing stale drivers/misc/mediatek/multibridge"
+    rm -rf drivers/misc/mediatek/multibridge
+fi
 mkdir -p drivers/misc/mediatek/multibridge
 cp -a "$PORT"/multibridge/. drivers/misc/mediatek/multibridge/
 
@@ -26,14 +38,22 @@ cp -a "$PORT"/multibridge/. drivers/misc/mediatek/multibridge/
 grep -q 'multibridge/Kconfig' drivers/misc/mediatek/Kconfig || \
   sed -i '/source "drivers\/misc\/mediatek\/Kconfig.drivers"/a source "drivers/misc/mediatek/multibridge/Kconfig"' \
     drivers/misc/mediatek/Kconfig
-grep -q 'obj-.*multibridge/' drivers/misc/mediatek/Makefile || \
-  sed -i '/video\//a obj-$(CONFIG_MTK_MULTIBRIDGE_SUPPORT)\t+= multibridge/' \
-    drivers/misc/mediatek/Makefile
+# Use printf to build the line: some sed builds (notably BusyBox) emit a
+# literal 't' for \t, which turns this into a Makefile syntax error.
+if ! grep -q 'obj-.*multibridge/' drivers/misc/mediatek/Makefile; then
+    printf 'obj-$(CONFIG_MTK_MULTIBRIDGE_SUPPORT)\t+= multibridge\n' > /tmp/.mb_line
+    sed -i '/^obj-\$(CONFIG_MTK_VIDEO) += video\/$/r /tmp/.mb_line' \
+        drivers/misc/mediatek/Makefile
+    rm -f /tmp/.mb_line
+fi
 
 # Defconfig.
 cp "$PORT/mito_t10_defconfig" arch/arm/configs/mito_t10_defconfig
 
 # All base-tree patches (toolchain, GPIO ATAG, headers, sensor defines).
 sh "$PORT/patch-base.sh"
+
+# Touch panel driver. Needs the board directory from above, so it runs last.
+sh "$PORT/patch-touchpanel.sh"
 
 echo "MITO T10 port installed into $TREE"
