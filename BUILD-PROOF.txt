@@ -1,0 +1,25 @@
+build: 2026-12-15T08:18:01+07:00
+kernel: Linux version 3.10.108-xDev--g6e398bfb-dirty (root@WIN-K3EUMLDNA26) (gcc version 13.3.0 (Ubuntu 13.3.0-6ubuntu2~24.04) ) #1 SMP PREEMPT Tue Dec 15 08:16:10 +07 2026
+zImage: 3498712 bytes
+config: sha256 8519c1803218bd6c5791a3984af477e6ebf94d9016ebdd38fe58781821941e7d
+zImage sha256: 6f079422fc8461ba829033f30c1ee6d2017a75cd1a6a3b2e4283b9d5c4aa2729
+
+tangleM32_16 linked symbols:
+c09dd444 d __initcall_tpd_driver_init6
+c0760114 t tangleM32_16_read_byte
+c0a16a64 d tpd_driver
+c02dba04 T tpd_driver_add
+c09d4a64 t tpd_driver_exit
+c09bc8a8 t tpd_driver_init
+c0b9bba8 b tpd_driver_list
+c02dbb00 T tpd_driver_remove
+
+mt8193 linked symbols:
+c09dd5bc d __initcall_mt8193_mb_init6
+c09db588 d i2c_mt8193
+c003f27c t lcm_mt8193_init_seq
+c0a07a70 D mr906_hd_boe_lvds_mt8193_lcm_drv
+c0ccdf58 b mt8193_i2c_client
+c0a523e0 d mt8193_i2c_driver
+c07f9524 r mt8193_i2c_id
+c0782b24 t mt8193_i2c_probe

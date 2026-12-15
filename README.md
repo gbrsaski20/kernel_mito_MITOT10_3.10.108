@@ -1,13 +1,13 @@
 # kernel_mito_MITOT10_3.10.108
 
-> ## ⚠️ UNTESTED WORK IN PROGRESS — NEVER BOOTED ON HARDWARE
+> ## ⚠️ BUILDS, NEVER BOOTED ON HARDWARE
 >
-> This kernel builds and produces a `zImage` whose payload verifies
-> byte-for-byte. It has **never been flashed to a Mito T10**. The only kernel
-> proven to boot this tablet is the stock 3.4.67.
+> `make zImage` succeeds with GCC 13.3.0 and produces a 3,498,712-byte image
+> with the touch driver and MT8193 bridge linked in (see `BUILD-PROOF.txt`).
+> It has **never been flashed to a Mito T10**. The only kernel proven to boot
+> this tablet is the stock 3.4.67.
 >
-> It also cannot drive the touchscreen or the camera yet — see
-> [Blockers](#blockers).
+> Camera still has no driver. See [Blockers](#blockers).
 
 Linux 3.10.108 kernel **overlay** for the Mito T10 (MediaTek MT6582,
 1280x800 LVDS panel via MT8193 bridge, ARMv7 32-bit, Mali-400 MP2).
@@ -52,8 +52,12 @@ ported for this board.
 
 | Item | Evidence |
 |---|---|
-| Builds with GCC 13.3.0 | clean-tree reproduction, `make zImage` |
+| **Builds cleanly** | Fully verified: GCC 13.3.0, `make -j6 zImage` exits 0, 3,498,712-byte `zImage`. See `BUILD-PROOF.txt` |
 | Banner reports 3.10.108 | `Linux version 3.10.108-xDev--g6e398bfb-dirty (gcc 13.3.0)` |
+| **Touch driver built AND linked** | `tangleM32_16_driver.o` (122,920 B) produced; `tangleM32_16_read_byte` and `tpd_driver_init` present in `vmlinux`, `__initcall_tpd_driver_init6` in `.initcall6.init`, so the driver registers at boot |
+| **MT8193 bridge built AND linked** | `mt8193_iic.o` (52,012 B); `mt8193_i2c_probe`, `mt8193_i2c_driver`, `__initcall_mt8193_mb_init6` in `vmlinux` |
+| **Panel driver linked** | `mr906_hd_boe_lvds_mt8193_lcm_drv` at `0xc0a07a70` |
+| zImage fits the 6 MiB boot partition | 3,498,712 B of 6,291,456 B (56%) |
 | Partition table matches the real device | `PartInfo` patched to `android 0x3d80000`, `cache 0x7bd80000`, `usrdata 0x83d80000`, `fat 0x18bbdbc00` — cross-checked against `MT6582_Android_scatter.txt` **and** `/proc/dumchar_info` on a live device |
 | Android 9 prerequisites in defconfig | `CONFIG_ANDROID_BINDER_IPC_32BIT=y`, `CONFIG_ASHMEM=y`, `CONFIG_SECURITY_SELINUX=y`, `CONFIG_LSM_MMAP_MIN_ADDR=32768`, `# CONFIG_SECURITY_SELINUX_POLICYDB_VERSION_MAX is not set` (so policy v30 is accepted) |
 | Panel resolution and driver | `CONFIG_LCM_WIDTH=1280`, `CONFIG_LCM_HEIGHT=800`, `CONFIG_CUSTOM_KERNEL_LCM="mr906_hd_boe_lvds_mt8193"` |
@@ -70,29 +74,29 @@ to land in the kernel slot. See `project/common/partition_dumchar.h`.
 
 ## Blockers
 
-### 1. No touchscreen driver is built
+### ~~1. No touchscreen driver is built~~ — FIXED, build-verified
 
-In the base tree, `drivers/input/touchscreen/mediatek/Makefile` has an
-`obj-y` guard for `GT9XX`, `EKTF2136`, `GT818B`, `MAX1187X` and others — but
-**none for `tangleM32_16`**, even though
-`drivers/input/touchscreen/mediatek/tangleM32_16/tangleM32_16_driver.c`
-(17,744 B) exists. The driver is never compiled, `tpd_driver_add()` never
-runs, and `tpd_driver_list[]` stays empty.
+The driver was never compiled: `tangleM32_16/` had no Makefile,
+`mediatek/Makefile` had no `obj-y` guard for it, `drivers/input/touchscreen/Kconfig`
+had no symbol to enable, and the shipped defconfig enabled EKTF2136 instead
+(the wrong panel). `patch-touchpanel.sh` fixes all four, and it runs at the
+end of `setup-port.sh` because it needs the board header that setup-port
+installs.
 
-The overlay cannot fix this by shipping a file: it is a two-line edit in the
-base tree's `Makefile`. Patch it after running setup:
+Build-verified, not assumed:
 
-```make
-ifeq ($(CONFIG_TOUCHSCREEN_MTK_TANGLEM32_16),y)
-obj-y += tangleM32_16/
-endif
+```
+drivers/input/touchscreen/mediatek/tangleM32_16/tangleM32_16_driver.o  122,920 B
+arm-linux-gnueabi-nm vmlinux:
+  c0760114 t tangleM32_16_read_byte
+  c09bc8a8 t tpd_driver_init
+  c09dd444 d __initcall_tpd_driver_init6     <- runs at boot, registers the driver
+  c0b9bba8 b tpd_driver_list
 ```
 
-plus the matching `CONFIG_TOUCHSCREEN_MTK_TANGLEM32_16=y` in the defconfig.
-
-Note that `tpd_init.c` in the base tree is a 41-byte stub
-(`/* dummy file, temporarily for remake */`). The real dispatcher is
-`mtk_tpd.c`.
+The driver is in the image and its initcall is registered, so `tpd_driver_add()`
+will populate `tpd_driver_list[]` at boot. What is **not** verified is whether
+the panel then responds — that needs hardware (blocker 5).
 
 ### 2. No image sensor driver
 
@@ -114,8 +118,8 @@ is unlikely to work.
 friends as compile-time defaults. `patch-gpio-atag.sh` does port the
 `ATAG_GPIO_USAGE_TAG` parser, so `gpio_usage->*` resolves — but the EINT
 numbers themselves have not been checked against what this device's
-bootloader actually sends. If touch never raises an interrupt after blocker 1
-is fixed, look here.
+bootloader actually sends. If the touch driver loads but never raises an
+interrupt on hardware, look here.
 
 ### 5. Sensors disabled
 
